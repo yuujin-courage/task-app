@@ -2,8 +2,8 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>ごにんタスク</title>
-<meta name="claude:search" content="スマホ向けの個人用タスク管理アプリ。仕事とプライベートのタスクを subtasks で細分化し、期限・優先度・タグを付け、その日にやる5つを選んで、カレンダーに達成した日は○、できなかった日は×で記録する。データは端末内に保存される。ToDoリスト、習慣トラッカー風。">
+<title>みっつタスク</title>
+<meta name="claude:search" content="スマホ向けの個人用タスク管理アプリ。仕事とプライベートのタスクを subtasks で細分化し、期限・優先度・タグを付け、その日にやる3つ（タスクまたは細分化したステップ）を選んで、カレンダーに達成した日は○、できなかった日は×で記録する。データは端末内に保存される。ToDoリスト、習慣トラッカー風。">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{--bg:#f2f5f7;--sf:#fff;--ink:#1c2a33;--mut:#6b7c88;--ln:#dde4e9;--ac:#1f6f8b;--acs:#dcedf3;--ok:#2e8b57;--ng:#c0463c;--hi:#c0463c;--md:#c98a1b;--lo:#6b7c88;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -76,7 +76,11 @@ const CATS=['仕事','プライベート','その他'],PRI={3:'優先 高',2:'�
 let U={view:'today',cat:'すべて',tag:'',cal:new Date(),sel:today(),sheet:null,draft:null,msg:'',del:false};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const T=id=>S.tasks.find(t=>t.id===id);
-function setDone(t,v){t.done=v;const d=today();if((S.plan[d]||[]).includes(t.id)){let a=S.done[d]||[];a=a.filter(x=>x!==t.id);if(v)a.push(t.id);S.done[d]=a}}
+const N=3;S.tasks.forEach(t=>t.subs.forEach(s=>{if(!s.id)s.id=uid()}));
+const resolve=k=>{const[a,b]=k.split('#'),t=T(a);if(!t)return null;if(!b)return{t};const s=t.subs.find(x=>x.id===b);return s?{t,s}:null};
+const syncDone=(k,v)=>{const d=today();if((S.plan[d]||[]).includes(k)){let a=(S.done[d]||[]).filter(x=>x!==k);if(v)a.push(k);S.done[d]=a}};
+const lbl=k=>{const r=resolve(k);return r?(r.s?`${esc(r.s.t)}（${esc(r.t.title)}）`:esc(r.t.title)):'（削除済み）'};
+function setDone(t,v){t.done=v;syncDone(t.id,v)}
 function prog(t){const n=t.subs.length;return n?Math.round(t.subs.filter(s=>s.d).length/n*100):(t.done?100:0)}
 const diffD=t=>Math.round((new Date(t.due)-new Date(today()))/864e5);
 function urg(t){if(!t.due||t.done)return'';const f=diffD(t);return f<0?'over':f===0?'tod':f<=2?'soon':''}
@@ -86,12 +90,16 @@ function card(t,extra=''){const n=t.subs.length,dn=t.subs.filter(s=>s.d).length;
 return`<div class="card ${t.done?'done':''} u-${urg(t)}"><div class="row"><button class="ck ${t.done?'on':''}" data-a="tog" data-id="${t.id}" aria-label="完了">${t.done?'✓':''}</button>
 <div class="t" data-a="edit" data-id="${t.id}"><div class="n">${esc(t.title)}</div><div class="meta"><span class="chip">${esc(t.cat)}</span><span class="chip p${t.pri}">${PRI[t.pri]}</span>${dueLbl(t)}${t.tags.map(g=>`<span class="chip tag">#${esc(g)}</span>`).join('')}</div>
 ${n?`<div class="meta">細分化 ${dn}/${n}</div><div class="bar"><i style="width:${prog(t)}%"></i></div>`:''}</div>${extra}</div></div>`}
-function vToday(){const d=today(),ids=(S.plan[d]||[]).filter(T),dn=(S.done[d]||[]);const c=ids.filter(i=>dn.includes(i)).length;
-let st='';for(let i=0;i<5;i++)st+=`<div class="stamp ${i<c?'dn':i<ids.length?'pl':''}">✓</div>`;
+function subCard(t,s){return`<div class="card ${s.d?'done':''} u-${urg(t)}"><div class="row"><button class="ck ${s.d?'on':''}" data-a="tsub" data-id="${t.id}" data-v="${s.id}" aria-label="完了">${s.d?'✓':''}</button><div class="t" data-a="edit" data-id="${t.id}"><div class="n">${esc(s.t)}</div><div class="meta"><span class="chip">細分化</span><span>↳ ${esc(t.title)}</span>${dueLbl(t)}</div></div></div></div>`}
+function pickRow(t,pl,dn){const row=(k,title,done,ind,meta)=>{const on=pl.includes(k),lock=dn.includes(k);return`<div class="card ${done?'done':''}" style="${ind?'margin-left:22px;':''}${on?'border-color:var(--ac)':''}"><div class="row"><button class="ck ${on?'on':''}" ${lock?'disabled':''} data-a="plan" data-id="${k}">${on?'✓':''}</button><div class="t"><div class="n">${esc(title)}</div><div class="meta">${meta}</div></div></div></div>`};
+let h=(t.done&&!pl.includes(t.id))?'':row(t.id,t.title,t.done,0,`<span class="chip">${esc(t.cat)}</span><span class="chip p${t.pri}">${PRI[t.pri]}</span>${dueLbl(t)}`);
+t.subs.forEach(s=>{const k=t.id+'#'+s.id;if(!s.d||pl.includes(k))h+=row(k,s.t,s.d,1,'<span class="chip">細分化</span>')});return h}
+function vToday(){const d=today(),ids=(S.plan[d]||[]).filter(resolve),dn=(S.done[d]||[]);const c=ids.filter(i=>dn.includes(i)).length;
+let st='';for(let i=0;i<N;i++)st+=`<div class="stamp ${i<c?'dn':i<ids.length?'pl':''}">✓</div>`;
 const w=['日','月','火','水','木','金','土'],dt=new Date();
-let h=`<h1>今日の5つ</h1><p class="sub">${dt.getMonth()+1}月${dt.getDate()}日（${w[dt.getDay()]}）</p><div class="card"><div class="stamps">${st}</div><div class="big"><b>${c}</b> / 5 完了${c>=5?' 🎉':''}</div><button class="btn full" data-a="pick">${ids.length?'今日のタスクを選び直す':'今日やる5つを選ぶ'}</button></div>`;
-ids.forEach(i=>h+=card(T(i)));
-if(!ids.length)h+='<div class="empty">まだ選んでいません。<br>「タスク」タブで登録して、ここで5つ選びましょう。</div>';
+let h=`<h1>今日の${N}つ</h1><p class="sub">${dt.getMonth()+1}月${dt.getDate()}日（${w[dt.getDay()]}）</p><div class="card"><div class="stamps">${st}</div><div class="big"><b>${c}</b> / ${N} 完了${c>=N?' 🎉':''}</div><button class="btn full" data-a="pick">${ids.length?'今日のタスクを選び直す':`今日やる${N}つを選ぶ`}</button></div>`;
+ids.forEach(i=>{const r=resolve(i);h+=r.s?subCard(r.t,r.s):card(r.t)});
+if(!ids.length)h+='<div class="empty">まだ選んでいません。<br>「タスク」タブで登録して、ここで${N}つ選びましょう。</div>';
 return h}
 function vTasks(){const tags=[...new Set(S.tasks.flatMap(t=>t.tags))];
 let h=`<h1>すべてのタスク</h1><p class="sub">仕事もプライベートもまとめて管理</p><div class="filters">${['すべて',...CATS].map(c=>`<button class="${U.cat===c?'on':''}" data-a="fcat" data-v="${c}">${c}</button>`).join('')}</div>`;
@@ -99,19 +107,19 @@ if(tags.length)h+=`<div class="filters">${['',...tags].map(g=>`<button class="${
 const l=sorted(S.tasks.filter(t=>(U.cat==='すべて'||t.cat===U.cat)&&(!U.tag||t.tags.includes(U.tag))));
 h+=l.length?l.map(t=>card(t)).join(''):'<div class="empty">タスクがありません。右下の＋から追加できます。</div>';
 return h+'<button class="fab" data-a="new" aria-label="タスクを追加">＋</button>'}
-function mark(d){const ids=S.plan[d]||[],n=(S.done[d]||[]).filter(i=>ids.includes(i)).length;if(n>=5)return['○','o'];if(d<today()&&ids.length)return['×','x'];return['','']}
+function mark(d){const ids=S.plan[d]||[],n=(S.done[d]||[]).filter(i=>ids.includes(i)).length;if(n>=N)return['○','o'];if(d<today()&&ids.length)return['×','x'];return['','']}
 function vCal(){const c=U.cal,y=c.getFullYear(),m=c.getMonth(),first=new Date(y,m,1).getDay(),len=new Date(y,m+1,0).getDate();
 let ok=0;let cells='';['日','月','火','水','木','金','土'].forEach(w=>cells+=`<div class="dow">${w}</div>`);
 for(let i=0;i<first;i++)cells+='<div class="d out"></div>';
 for(let i=1;i<=len;i++){const d=`${y}-${pad(m+1)}-${pad(i)}`,[s,k]=mark(d);if(k==='o')ok++;cells+=`<div class="d ${d===today()?'today':''} ${d===U.sel?'sel':''}" data-a="day" data-v="${d}">${i}<span class="m ${k}">${s}</span></div>`}
 const ids=(S.plan[U.sel]||[]),dn=S.done[U.sel]||[];
-let det=`<div class="card"><b>${U.sel.slice(5).replace('-','/')}</b>　${ids.length?`${ids.filter(i=>dn.includes(i)).length} / 5 完了`:'選んだタスクなし'}`;
-ids.forEach(i=>{const t=T(i);det+=`<div class="meta" style="font-size:14px;margin-top:6px"><span class="${dn.includes(i)?'':'late'}">${dn.includes(i)?'○':'×'}</span><span>${t?esc(t.title):'（削除済み）'}</span></div>`});
-return`<h1>達成カレンダー</h1><p class="sub">5つ完了で○、できなかった日は×</p><div class="cal-h"><button data-a="pm">‹</button><b>${y}年${m+1}月　○ ${ok}日</b><button data-a="nm">›</button></div><div class="grid">${cells}</div><div style="height:12px"></div>${det}</div>`}
+let det=`<div class="card"><b>${U.sel.slice(5).replace('-','/')}</b>　${ids.length?`${ids.filter(i=>dn.includes(i)).length} / ${N} 完了`:'選んだタスクなし'}`;
+ids.forEach(i=>{const t=T(i);det+=`<div class="meta" style="font-size:14px;margin-top:6px"><span class="${dn.includes(i)?'':'late'}">${dn.includes(i)?'○':'×'}</span><span>${lbl(i)}</span></div>`});
+return`<h1>達成カレンダー</h1><p class="sub">${N}つ完了で○、できなかった日は×</p><div class="cal-h"><button data-a="pm">‹</button><b>${y}年${m+1}月　○ ${ok}日</b><button data-a="nm">›</button></div><div class="grid">${cells}</div><div style="height:12px"></div>${det}</div>`}
 function vSheet(){if(!U.sheet)return'';
 if(U.sheet==='pick'){const d=today(),pl=S.plan[d]||[],dn=S.done[d]||[];
-const l=sorted(S.tasks.filter(t=>!t.done||pl.includes(t.id)));
-return`<div class="ov" data-a="close"><div class="sheet" data-a="stop"><h2>今日やる5つを選ぶ（${pl.filter(T).length}/5）</h2>${l.length?l.map(t=>{const on=pl.includes(t.id),lock=dn.includes(t.id);return`<div class="card ${t.done?'done':''}" style="${on?'border-color:var(--ac)':''}"><div class="row"><button class="ck ${on?'on':''}" ${lock?'disabled':''} data-a="plan" data-id="${t.id}">${on?'✓':''}</button><div class="t"><div class="n">${esc(t.title)}</div><div class="meta"><span class="chip">${esc(t.cat)}</span><span class="chip p${t.pri}">${PRI[t.pri]}</span>${dueLbl(t)}</div></div></div></div>`}).join(''):'<div class="empty">選べる未完了タスクがありません。</div>'}${U.msg?`<div class="msg">${U.msg}</div>`:''}<div class="acts"><button class="btn" data-a="close">とじる</button></div></div></div>`}
+const l=sorted(S.tasks.filter(t=>!t.done||pl.some(k=>k.split('#')[0]===t.id)));
+return`<div class="ov" data-a="close"><div class="sheet" data-a="stop"><h2>今日やる${N}つを選ぶ（${pl.filter(resolve).length}/${N}）</h2>${l.length?l.map(t=>pickRow(t,pl,dn)).join(''):'<div class="empty">選べる未完了タスクがありません。</div>'}${U.msg?`<div class="msg">${U.msg}</div>`:''}<div class="acts"><button class="btn" data-a="close">とじる</button></div></div></div>`}
 const k=U.draft,isNew=!T(k.id);
 return`<div class="ov" data-a="close"><div class="sheet" data-a="stop"><h2>${isNew?'タスクを追加':'タスクを編集'}</h2>
 <label>タスク名</label><input type="text" id="f-title" data-f="title" value="${esc(k.title)}" placeholder="例：企画書を提出する">
@@ -137,13 +145,14 @@ else if(a==='tog'){const t=T(id);setDone(t,!t.done);save()}
 else if(a==='edit'){openEdit(T(id))}
 else if(a==='new'){openEdit({id:uid(),title:'',cat:U.cat!=='すべて'?U.cat:'仕事',due:'',pri:2,tags:[],subs:[],done:false})}
 else if(a==='pick'){U.sheet='pick';U.msg=''}
-else if(a==='plan'){const d=today();let p=S.plan[d]||[];if(p.includes(id))p=p.filter(x=>x!==id);else if(p.length>=5){U.msg='選べるのは5つまでです。';render();return}else p=[...p,id];S.plan[d]=p;U.msg='';save()}
+else if(a==='plan'){const d=today();let p=S.plan[d]||[];if(p.includes(id))p=p.filter(x=>x!==id);else if(p.length>=N){U.msg=`選べるのは${N}つまでです。`;render();return}else p=[...p,id];S.plan[d]=p;U.msg='';save()}
+else if(a==='tsub'){const t=T(id),s=t.subs.find(x=>x.id===v);s.d=!s.d;syncDone(id+'#'+v,s.d);const nd=t.subs.every(x=>x.d);if(nd!==t.done)setDone(t,nd);save()}
 else if(a==='fcat'){U.cat=v}else if(a==='ftag'){U.tag=v}
 else if(a==='pm'){U.cal=new Date(U.cal.getFullYear(),U.cal.getMonth()-1,1)}
 else if(a==='nm'){U.cal=new Date(U.cal.getFullYear(),U.cal.getMonth()+1,1)}
 else if(a==='day'){U.sel=v}
 else if(a==='dc'){U.draft.cat=v}else if(a==='dp'){U.draft.pri=+v}
-else if(a==='sa'){U.draft.subs.push({t:'',d:false})}
+else if(a==='sa'){U.draft.subs.push({id:uid(),t:'',d:false})}
 else if(a==='sx'){U.draft.subs.splice(+v,1)}
 else if(a==='sd'){const s=U.draft.subs[+v];s.d=!s.d}
 else if(a==='ok'){const k=U.draft;if(!k.title.trim()){U.msg='タスク名を入力してください。';render();return}
@@ -151,8 +160,8 @@ k.title=k.title.trim();k.subs=k.subs.filter(s=>s.t.trim());
 const old=T(k.id);const was=old?old.done:false;
 if(k.subs.length)k.done=k.subs.every(s=>s.d);
 const i=S.tasks.findIndex(t=>t.id===k.id);if(i<0)S.tasks.push(k);else S.tasks[i]=k;
-if(k.done!==was)setDone(k,k.done);save();U.sheet=null;U.msg=''}
-else if(a==='rm'){if(!U.del){U.del=true}else{const id2=U.draft.id;S.tasks=S.tasks.filter(t=>t.id!==id2);const d=today();S.plan[d]=(S.plan[d]||[]).filter(x=>x!==id2);S.done[d]=(S.done[d]||[]).filter(x=>x!==id2);save();U.sheet=null;U.del=false}}
+if(k.done!==was)setDone(k,k.done);const d0=today(),ok2=x=>!x.startsWith(k.id+'#')||k.subs.some(s=>x===k.id+'#'+s.id);S.plan[d0]=(S.plan[d0]||[]).filter(ok2);S.done[d0]=(S.done[d0]||[]).filter(ok2);k.subs.forEach(s=>syncDone(k.id+'#'+s.id,s.d));save();U.sheet=null;U.msg=''}
+else if(a==='rm'){if(!U.del){U.del=true}else{const id2=U.draft.id;S.tasks=S.tasks.filter(t=>t.id!==id2);const d=today();const nk=x=>x!==id2&&!x.startsWith(id2+'#');S.plan[d]=(S.plan[d]||[]).filter(nk);S.done[d]=(S.done[d]||[]).filter(nk);save();U.sheet=null;U.del=false}}
 if(U.sheet==='edit'&&['dc','dp','sa','sx','sd'].includes(a)){const s=document.querySelector('.sheet'),y=s?s.scrollTop:0;render();const n=document.querySelector('.sheet');if(n)n.scrollTop=y;if(a==='sa'){const ins=n.querySelectorAll('[data-f=sub]');ins[ins.length-1].focus()}return}
 render()});
 document.addEventListener('input',e=>{const f=e.target.dataset.f;if(!f||!U.draft)return;const v=e.target.value;
